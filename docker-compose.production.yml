@@ -1,0 +1,457 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg15@sha256:bd12d6788a617f4147d5a2ae0b56d07921398adabfe5a033bd3f50c245df55a1
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: csip
+      POSTGRES_USER: csip
+      POSTGRES_PASSWORD: ${CSIP_DB_PASSWORD:?CSIP_DB_PASSWORD must be set}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U csip"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+    networks:
+      - data
+
+  redis:
+    image: redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction --requirepass ${CSIP_REDIS_PASSWORD:?Set CSIP_REDIS_PASSWORD}
+    environment:
+      REDISCLI_AUTH: ${CSIP_REDIS_PASSWORD:?Set CSIP_REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 384M
+    networks:
+      - data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        CSIP_PDF_OCR_ENABLED: "${CSIP_PDF_OCR_ENABLED:-false}"
+    restart: unless-stopped
+    environment:
+      CSIP_CONNECTOR_KEY: "${CSIP_CONNECTOR_KEY:-}"
+      CSIP_GOOGLE_CLIENT_ID: "${CSIP_GOOGLE_CLIENT_ID:-}"
+      CSIP_GOOGLE_CLIENT_SECRET: "${CSIP_GOOGLE_CLIENT_SECRET:-}"
+      CSIP_GOOGLE_REDIRECT_URI: "${CSIP_GOOGLE_REDIRECT_URI:-}"
+      CSIP_WORDPRESS_ORIGINS: "${CSIP_WORDPRESS_ORIGINS:-}"
+      CSIP_CONNECTOR_SCHEDULER: "${CSIP_CONNECTOR_SCHEDULER:-true}"
+      CSIP_DATABASE_URL: postgresql+asyncpg://csip:${CSIP_DB_PASSWORD:?CSIP_DB_PASSWORD must be set}@postgres:5432/csip
+      CSIP_DB_POOL_SIZE: ${CSIP_DB_POOL_SIZE:-10}
+      CSIP_DB_MAX_OVERFLOW: ${CSIP_DB_MAX_OVERFLOW:-20}
+      CSIP_DB_POOL_TIMEOUT: ${CSIP_DB_POOL_TIMEOUT:-30}
+      CSIP_DB_POOL_RECYCLE: ${CSIP_DB_POOL_RECYCLE:-3600}
+      CSIP_DATABASE_RECOVERY_STRATEGY: ${CSIP_DATABASE_RECOVERY_STRATEGY:?Declare database recovery strategy}
+      CSIP_DATABASE_ENCRYPTION_AT_REST: ${CSIP_DATABASE_ENCRYPTION_AT_REST:?Declare database/pgvector encryption at rest}
+      CSIP_DOCUMENT_STORAGE_ENCRYPTION_AT_REST: ${CSIP_DOCUMENT_STORAGE_ENCRYPTION_AT_REST:?Declare retained-source encryption at rest}
+      CSIP_BACKUP_ENCRYPTION_AT_REST: ${CSIP_BACKUP_ENCRYPTION_AT_REST:?Declare backup encryption at rest}
+      CSIP_REDIS_URL: redis://:${CSIP_REDIS_PASSWORD}@redis:6379/0
+      CSIP_RATE_LIMIT_STORAGE_URL: ${CSIP_RATE_LIMIT_STORAGE_URL:-redis://:${CSIP_REDIS_PASSWORD}@redis:6379/1}
+      CSIP_ANTHROPIC_API_KEY: ${CSIP_ANTHROPIC_API_KEY}
+      CSIP_OPENAI_API_KEY: ${CSIP_OPENAI_API_KEY}
+      CSIP_DEFAULT_LLM: ${CSIP_DEFAULT_LLM:-gpt-4o-mini}
+      CSIP_ANTHROPIC_FALLBACK_LLM: ${CSIP_ANTHROPIC_FALLBACK_LLM:-claude-haiku-4-5}
+      CSIP_ALLOW_ANTHROPIC_FALLBACK_LLM: ${CSIP_ALLOW_ANTHROPIC_FALLBACK_LLM:-false}
+      CSIP_ALLOW_ANTHROPIC_ONLY_LLM: ${CSIP_ALLOW_ANTHROPIC_ONLY_LLM:-false}
+      CSIP_LLM_REQUEST_TIMEOUT_SECONDS: ${CSIP_LLM_REQUEST_TIMEOUT_SECONDS:-90}
+      CSIP_DATAFORSEO_LOGIN: ${CSIP_DATAFORSEO_LOGIN}
+      CSIP_DATAFORSEO_PASSWORD: ${CSIP_DATAFORSEO_PASSWORD}
+      CSIP_API_TOKEN: ${CSIP_API_TOKEN}
+      CSIP_API_TOKEN_ORG_ID: ${CSIP_API_TOKEN_ORG_ID:-}
+      CSIP_API_TOKEN_USER_ID: ${CSIP_API_TOKEN_USER_ID:-api}
+      CSIP_API_TOKEN_ROLE: ${CSIP_API_TOKEN_ROLE:-owner}
+      CSIP_DEFAULT_AUTH_ROLE: ${CSIP_DEFAULT_AUTH_ROLE:-editor}
+      CSIP_ANONYMOUS_ROLE: ${CSIP_ANONYMOUS_ROLE:-owner}
+      CSIP_CLERK_SECRET_KEY: ${CSIP_CLERK_SECRET_KEY:?CSIP_CLERK_SECRET_KEY must be set}
+      CSIP_CLERK_AUTHORIZED_PARTIES: ${CSIP_CLERK_AUTHORIZED_PARTIES:?CSIP_CLERK_AUTHORIZED_PARTIES must be set}
+      CSIP_CORS_ORIGINS: ${CSIP_CORS_ORIGINS:?CSIP_CORS_ORIGINS must be set}
+      CSIP_ALLOW_ANONYMOUS_AUTH: "false"
+      CSIP_DOCS_ENABLED: ${CSIP_DOCS_ENABLED:-false}
+      CSIP_DEBUG: "false"
+      CSIP_LOG_FORMAT: ${CSIP_LOG_FORMAT:-json}
+      CSIP_LOG_LEVEL: ${CSIP_LOG_LEVEL:-}
+      CSIP_SENTRY_DSN: ${CSIP_SENTRY_DSN:-}
+      CSIP_BILLING_MODE: ${CSIP_BILLING_MODE:-disabled}
+      CSIP_INTERNAL_CONTRACT_DEFAULT_PLAN: ${CSIP_INTERNAL_CONTRACT_DEFAULT_PLAN:-enterprise}
+      CSIP_STRIPE_SECRET_KEY: ${CSIP_STRIPE_SECRET_KEY:-}
+      CSIP_STRIPE_WEBHOOK_SECRET: ${CSIP_STRIPE_WEBHOOK_SECRET:-}
+      CSIP_STRIPE_PRICE_ID_PRO: ${CSIP_STRIPE_PRICE_ID_PRO:-}
+      CSIP_STRIPE_PRICE_ID_ENTERPRISE: ${CSIP_STRIPE_PRICE_ID_ENTERPRISE:-}
+      CSIP_MAX_UPLOAD_BYTES: ${CSIP_MAX_UPLOAD_BYTES:-10485760}
+      CSIP_DOCUMENT_STORAGE_BACKEND: ${CSIP_DOCUMENT_STORAGE_BACKEND:-postgres}
+      CSIP_DOCUMENT_STORAGE_PATH: ${CSIP_DOCUMENT_STORAGE_PATH:-/app/data/document_sources}
+      CSIP_DOCUMENT_STORAGE_FILESYSTEM_DURABILITY: ${CSIP_DOCUMENT_STORAGE_FILESYSTEM_DURABILITY:-}
+      CSIP_DOCUMENT_STORAGE_RECOVERY_STRATEGY: ${CSIP_DOCUMENT_STORAGE_RECOVERY_STRATEGY:-}
+      CSIP_DOCUMENT_STORAGE_S3_BUCKET: ${CSIP_DOCUMENT_STORAGE_S3_BUCKET:-}
+      CSIP_DOCUMENT_STORAGE_S3_PREFIX: ${CSIP_DOCUMENT_STORAGE_S3_PREFIX:-document-sources}
+      CSIP_DOCUMENT_STORAGE_S3_ENDPOINT_URL: ${CSIP_DOCUMENT_STORAGE_S3_ENDPOINT_URL:-}
+      CSIP_DOCUMENT_STORAGE_S3_REGION: ${CSIP_DOCUMENT_STORAGE_S3_REGION:-us-east-1}
+      CSIP_DOCUMENT_STORAGE_S3_ACCESS_KEY_ID: ${CSIP_DOCUMENT_STORAGE_S3_ACCESS_KEY_ID:-}
+      CSIP_DOCUMENT_STORAGE_S3_SECRET_ACCESS_KEY: ${CSIP_DOCUMENT_STORAGE_S3_SECRET_ACCESS_KEY:-}
+      CSIP_REQUIRE_RETENTION_OVERRIDE_APPROVAL_REFERENCE: ${CSIP_REQUIRE_RETENTION_OVERRIDE_APPROVAL_REFERENCE:-false}
+      CSIP_REQUIRE_RETENTION_OVERRIDE_APPROVED_REQUEST: ${CSIP_REQUIRE_RETENTION_OVERRIDE_APPROVED_REQUEST:-false}
+      CSIP_PDF_OCR_ENABLED: ${CSIP_PDF_OCR_ENABLED:-false}
+      CSIP_PDF_OCR_LANGUAGE: ${CSIP_PDF_OCR_LANGUAGE:-eng}
+      CSIP_PDF_OCR_MAX_PAGES: ${CSIP_PDF_OCR_MAX_PAGES:-25}
+      CSIP_PDF_OCR_DPI: ${CSIP_PDF_OCR_DPI:-200}
+      CSIP_EMBEDDING_MODEL: ${CSIP_EMBEDDING_MODEL:-BAAI/bge-m3}
+      CSIP_EMBEDDING_DIMENSION: ${CSIP_EMBEDDING_DIMENSION:-1024}
+      CSIP_EMBEDDING_BATCH_SIZE: ${CSIP_EMBEDDING_BATCH_SIZE:-64}
+      CSIP_RAG_BM25_CACHE_TTL_SECONDS: ${CSIP_RAG_BM25_CACHE_TTL_SECONDS:-300}
+      CSIP_RAG_BM25_CACHE_MAX_ENTRIES: ${CSIP_RAG_BM25_CACHE_MAX_ENTRIES:-32}
+      CSIP_RAG_CHUNK_MAX_CHARS: ${CSIP_RAG_CHUNK_MAX_CHARS:-1500}
+      CSIP_RAG_CHUNK_OVERLAP_CHARS: ${CSIP_RAG_CHUNK_OVERLAP_CHARS:-100}
+      CSIP_RAG_SEARCH_OVERSAMPLE_FACTOR: ${CSIP_RAG_SEARCH_OVERSAMPLE_FACTOR:-2}
+      CSIP_RAG_CONTEXT_MIN_RELEVANCE: ${CSIP_RAG_CONTEXT_MIN_RELEVANCE:-0.3}
+      CSIP_RAG_CONTEXT_FALLBACK_RESULTS: ${CSIP_RAG_CONTEXT_FALLBACK_RESULTS:-3}
+      CSIP_RAG_QUERY_MAX_SUBQUERIES: ${CSIP_RAG_QUERY_MAX_SUBQUERIES:-5}
+      CSIP_RAG_RRF_K: ${CSIP_RAG_RRF_K:-60}
+      CSIP_COVERAGE_SEARCH_RESULTS: ${CSIP_COVERAGE_SEARCH_RESULTS:-10}
+      CSIP_COVERAGE_MISSING_THRESHOLD: ${CSIP_COVERAGE_MISSING_THRESHOLD:-0.2}
+      CSIP_COVERAGE_SHALLOW_THRESHOLD: ${CSIP_COVERAGE_SHALLOW_THRESHOLD:-0.5}
+      CSIP_COVERAGE_STALE_FRESHNESS_THRESHOLD: ${CSIP_COVERAGE_STALE_FRESHNESS_THRESHOLD:-0.3}
+      CSIP_MAX_PAGES_PER_CRAWL: ${CSIP_MAX_PAGES_PER_CRAWL:-500}
+      CSIP_CRAWL_DELAY_SECONDS: ${CSIP_CRAWL_DELAY_SECONDS:-1}
+      CSIP_CRAWL_RUN_STALE_AFTER_MINUTES: ${CSIP_CRAWL_RUN_STALE_AFTER_MINUTES:-60}
+      CSIP_MAX_CRAWL_CONTENT_CHARS: ${CSIP_MAX_CRAWL_CONTENT_CHARS:-100000}
+      CSIP_MAX_COMPETITOR_CONTENT_CHARS: ${CSIP_MAX_COMPETITOR_CONTENT_CHARS:-100000}
+      CSIP_CRAWL_ALLOWED_PORTS: ${CSIP_CRAWL_ALLOWED_PORTS:-80,443}
+      CSIP_MAX_SITEMAP_BYTES: ${CSIP_MAX_SITEMAP_BYTES:-10485760}
+      CSIP_MAX_ROBOTS_TXT_BYTES: ${CSIP_MAX_ROBOTS_TXT_BYTES:-524288}
+      CSIP_MAX_SITEMAP_INDEX_CHILDREN: ${CSIP_MAX_SITEMAP_INDEX_CHILDREN:-1000}
+      CSIP_MAX_SITEMAP_FETCHES_PER_CRAWL: ${CSIP_MAX_SITEMAP_FETCHES_PER_CRAWL:-1000}
+      CSIP_ONTOLOGY_MAX_DEPTH: ${CSIP_ONTOLOGY_MAX_DEPTH:-5}
+      CSIP_ONTOLOGY_MAX_NODES: ${CSIP_ONTOLOGY_MAX_NODES:-500}
+      CSIP_ONTOLOGY_MAX_CHILDREN_PER_NODE: ${CSIP_ONTOLOGY_MAX_CHILDREN_PER_NODE:-50}
+      CSIP_SEO_SERP_INTENT_LIMIT: ${CSIP_SEO_SERP_INTENT_LIMIT:-20}
+      CSIP_TASK_RUN_STALE_AFTER_MINUTES: ${CSIP_TASK_RUN_STALE_AFTER_MINUTES:-60}
+      CSIP_TASK_RUN_HEARTBEAT_SECONDS: ${CSIP_TASK_RUN_HEARTBEAT_SECONDS:-30}
+      CSIP_CELERY_VISIBILITY_TIMEOUT_SECONDS: ${CSIP_CELERY_VISIBILITY_TIMEOUT_SECONDS:-21600}
+      CSIP_RATE_LIMIT_ENABLED: ${CSIP_RATE_LIMIT_ENABLED:-true}
+      CSIP_RATE_LIMIT_KEY_PREFIX: ${CSIP_RATE_LIMIT_KEY_PREFIX:-csip}
+    volumes:
+      - document_source_data:/app/data/document_sources
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.00"
+          memory: 2G
+    networks:
+      - app
+      - data
+
+  celery-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        CSIP_PDF_OCR_ENABLED: "${CSIP_PDF_OCR_ENABLED:-false}"
+    restart: unless-stopped
+    command: celery -A tasks.celery_app worker --loglevel=info -Q default,crawl,seo,analysis --concurrency=4
+    stop_grace_period: ${CSIP_CELERY_WORKER_STOP_GRACE_PERIOD:-10m}
+    environment:
+      CSIP_DATABASE_URL: postgresql+asyncpg://csip:${CSIP_DB_PASSWORD:?CSIP_DB_PASSWORD must be set}@postgres:5432/csip
+      CSIP_DB_POOL_SIZE: ${CSIP_DB_POOL_SIZE:-10}
+      CSIP_DB_MAX_OVERFLOW: ${CSIP_DB_MAX_OVERFLOW:-20}
+      CSIP_DB_POOL_TIMEOUT: ${CSIP_DB_POOL_TIMEOUT:-30}
+      CSIP_DB_POOL_RECYCLE: ${CSIP_DB_POOL_RECYCLE:-3600}
+      CSIP_DATABASE_RECOVERY_STRATEGY: ${CSIP_DATABASE_RECOVERY_STRATEGY:?Declare database recovery strategy}
+      CSIP_DATABASE_ENCRYPTION_AT_REST: ${CSIP_DATABASE_ENCRYPTION_AT_REST:?Declare database/pgvector encryption at rest}
+      CSIP_DOCUMENT_STORAGE_ENCRYPTION_AT_REST: ${CSIP_DOCUMENT_STORAGE_ENCRYPTION_AT_REST:?Declare retained-source encryption at rest}
+      CSIP_BACKUP_ENCRYPTION_AT_REST: ${CSIP_BACKUP_ENCRYPTION_AT_REST:?Declare backup encryption at rest}
+      CSIP_REDIS_URL: redis://:${CSIP_REDIS_PASSWORD}@redis:6379/0
+      CSIP_RATE_LIMIT_STORAGE_URL: ${CSIP_RATE_LIMIT_STORAGE_URL:-redis://:${CSIP_REDIS_PASSWORD}@redis:6379/1}
+      CSIP_ANTHROPIC_API_KEY: ${CSIP_ANTHROPIC_API_KEY}
+      CSIP_OPENAI_API_KEY: ${CSIP_OPENAI_API_KEY}
+      CSIP_DEFAULT_LLM: ${CSIP_DEFAULT_LLM:-gpt-4o-mini}
+      CSIP_ANTHROPIC_FALLBACK_LLM: ${CSIP_ANTHROPIC_FALLBACK_LLM:-claude-haiku-4-5}
+      CSIP_ALLOW_ANTHROPIC_FALLBACK_LLM: ${CSIP_ALLOW_ANTHROPIC_FALLBACK_LLM:-false}
+      CSIP_ALLOW_ANTHROPIC_ONLY_LLM: ${CSIP_ALLOW_ANTHROPIC_ONLY_LLM:-false}
+      CSIP_LLM_REQUEST_TIMEOUT_SECONDS: ${CSIP_LLM_REQUEST_TIMEOUT_SECONDS:-90}
+      CSIP_DATAFORSEO_LOGIN: ${CSIP_DATAFORSEO_LOGIN}
+      CSIP_DATAFORSEO_PASSWORD: ${CSIP_DATAFORSEO_PASSWORD}
+      CSIP_API_TOKEN: ${CSIP_API_TOKEN}
+      CSIP_API_TOKEN_ORG_ID: ${CSIP_API_TOKEN_ORG_ID:-}
+      CSIP_API_TOKEN_USER_ID: ${CSIP_API_TOKEN_USER_ID:-api}
+      CSIP_API_TOKEN_ROLE: ${CSIP_API_TOKEN_ROLE:-owner}
+      CSIP_DEFAULT_AUTH_ROLE: ${CSIP_DEFAULT_AUTH_ROLE:-editor}
+      CSIP_ANONYMOUS_ROLE: ${CSIP_ANONYMOUS_ROLE:-owner}
+      CSIP_CLERK_SECRET_KEY: ${CSIP_CLERK_SECRET_KEY:?CSIP_CLERK_SECRET_KEY must be set}
+      CSIP_CLERK_AUTHORIZED_PARTIES: ${CSIP_CLERK_AUTHORIZED_PARTIES:?CSIP_CLERK_AUTHORIZED_PARTIES must be set}
+      CSIP_CORS_ORIGINS: ${CSIP_CORS_ORIGINS:?CSIP_CORS_ORIGINS must be set}
+      CSIP_ALLOW_ANONYMOUS_AUTH: "false"
+      CSIP_DOCS_ENABLED: ${CSIP_DOCS_ENABLED:-false}
+      CSIP_DEBUG: "false"
+      CSIP_LOG_FORMAT: ${CSIP_LOG_FORMAT:-json}
+      CSIP_LOG_LEVEL: ${CSIP_LOG_LEVEL:-}
+      CSIP_SENTRY_DSN: ${CSIP_SENTRY_DSN:-}
+      CSIP_BILLING_MODE: ${CSIP_BILLING_MODE:-disabled}
+      CSIP_INTERNAL_CONTRACT_DEFAULT_PLAN: ${CSIP_INTERNAL_CONTRACT_DEFAULT_PLAN:-enterprise}
+      CSIP_STRIPE_SECRET_KEY: ${CSIP_STRIPE_SECRET_KEY:-}
+      CSIP_STRIPE_WEBHOOK_SECRET: ${CSIP_STRIPE_WEBHOOK_SECRET:-}
+      CSIP_STRIPE_PRICE_ID_PRO: ${CSIP_STRIPE_PRICE_ID_PRO:-}
+      CSIP_STRIPE_PRICE_ID_ENTERPRISE: ${CSIP_STRIPE_PRICE_ID_ENTERPRISE:-}
+      CSIP_MAX_UPLOAD_BYTES: ${CSIP_MAX_UPLOAD_BYTES:-10485760}
+      CSIP_DOCUMENT_STORAGE_BACKEND: ${CSIP_DOCUMENT_STORAGE_BACKEND:-postgres}
+      CSIP_DOCUMENT_STORAGE_PATH: ${CSIP_DOCUMENT_STORAGE_PATH:-/app/data/document_sources}
+      CSIP_DOCUMENT_STORAGE_FILESYSTEM_DURABILITY: ${CSIP_DOCUMENT_STORAGE_FILESYSTEM_DURABILITY:-}
+      CSIP_DOCUMENT_STORAGE_RECOVERY_STRATEGY: ${CSIP_DOCUMENT_STORAGE_RECOVERY_STRATEGY:-}
+      CSIP_DOCUMENT_STORAGE_S3_BUCKET: ${CSIP_DOCUMENT_STORAGE_S3_BUCKET:-}
+      CSIP_DOCUMENT_STORAGE_S3_PREFIX: ${CSIP_DOCUMENT_STORAGE_S3_PREFIX:-document-sources}
+      CSIP_DOCUMENT_STORAGE_S3_ENDPOINT_URL: ${CSIP_DOCUMENT_STORAGE_S3_ENDPOINT_URL:-}
+      CSIP_DOCUMENT_STORAGE_S3_REGION: ${CSIP_DOCUMENT_STORAGE_S3_REGION:-us-east-1}
+      CSIP_DOCUMENT_STORAGE_S3_ACCESS_KEY_ID: ${CSIP_DOCUMENT_STORAGE_S3_ACCESS_KEY_ID:-}
+      CSIP_DOCUMENT_STORAGE_S3_SECRET_ACCESS_KEY: ${CSIP_DOCUMENT_STORAGE_S3_SECRET_ACCESS_KEY:-}
+      CSIP_REQUIRE_RETENTION_OVERRIDE_APPROVAL_REFERENCE: ${CSIP_REQUIRE_RETENTION_OVERRIDE_APPROVAL_REFERENCE:-false}
+      CSIP_REQUIRE_RETENTION_OVERRIDE_APPROVED_REQUEST: ${CSIP_REQUIRE_RETENTION_OVERRIDE_APPROVED_REQUEST:-false}
+      CSIP_PDF_OCR_ENABLED: ${CSIP_PDF_OCR_ENABLED:-false}
+      CSIP_PDF_OCR_LANGUAGE: ${CSIP_PDF_OCR_LANGUAGE:-eng}
+      CSIP_PDF_OCR_MAX_PAGES: ${CSIP_PDF_OCR_MAX_PAGES:-25}
+      CSIP_PDF_OCR_DPI: ${CSIP_PDF_OCR_DPI:-200}
+      CSIP_EMBEDDING_MODEL: ${CSIP_EMBEDDING_MODEL:-BAAI/bge-m3}
+      CSIP_EMBEDDING_DIMENSION: ${CSIP_EMBEDDING_DIMENSION:-1024}
+      CSIP_EMBEDDING_BATCH_SIZE: ${CSIP_EMBEDDING_BATCH_SIZE:-64}
+      CSIP_RAG_BM25_CACHE_TTL_SECONDS: ${CSIP_RAG_BM25_CACHE_TTL_SECONDS:-300}
+      CSIP_RAG_BM25_CACHE_MAX_ENTRIES: ${CSIP_RAG_BM25_CACHE_MAX_ENTRIES:-32}
+      CSIP_RAG_CHUNK_MAX_CHARS: ${CSIP_RAG_CHUNK_MAX_CHARS:-1500}
+      CSIP_RAG_CHUNK_OVERLAP_CHARS: ${CSIP_RAG_CHUNK_OVERLAP_CHARS:-100}
+      CSIP_RAG_SEARCH_OVERSAMPLE_FACTOR: ${CSIP_RAG_SEARCH_OVERSAMPLE_FACTOR:-2}
+      CSIP_RAG_CONTEXT_MIN_RELEVANCE: ${CSIP_RAG_CONTEXT_MIN_RELEVANCE:-0.3}
+      CSIP_RAG_CONTEXT_FALLBACK_RESULTS: ${CSIP_RAG_CONTEXT_FALLBACK_RESULTS:-3}
+      CSIP_RAG_QUERY_MAX_SUBQUERIES: ${CSIP_RAG_QUERY_MAX_SUBQUERIES:-5}
+      CSIP_RAG_RRF_K: ${CSIP_RAG_RRF_K:-60}
+      CSIP_COVERAGE_SEARCH_RESULTS: ${CSIP_COVERAGE_SEARCH_RESULTS:-10}
+      CSIP_COVERAGE_MISSING_THRESHOLD: ${CSIP_COVERAGE_MISSING_THRESHOLD:-0.2}
+      CSIP_COVERAGE_SHALLOW_THRESHOLD: ${CSIP_COVERAGE_SHALLOW_THRESHOLD:-0.5}
+      CSIP_COVERAGE_STALE_FRESHNESS_THRESHOLD: ${CSIP_COVERAGE_STALE_FRESHNESS_THRESHOLD:-0.3}
+      CSIP_MAX_PAGES_PER_CRAWL: ${CSIP_MAX_PAGES_PER_CRAWL:-500}
+      CSIP_CRAWL_DELAY_SECONDS: ${CSIP_CRAWL_DELAY_SECONDS:-1}
+      CSIP_CRAWL_RUN_STALE_AFTER_MINUTES: ${CSIP_CRAWL_RUN_STALE_AFTER_MINUTES:-60}
+      CSIP_MAX_CRAWL_CONTENT_CHARS: ${CSIP_MAX_CRAWL_CONTENT_CHARS:-100000}
+      CSIP_MAX_COMPETITOR_CONTENT_CHARS: ${CSIP_MAX_COMPETITOR_CONTENT_CHARS:-100000}
+      CSIP_CRAWL_ALLOWED_PORTS: ${CSIP_CRAWL_ALLOWED_PORTS:-80,443}
+      CSIP_MAX_SITEMAP_BYTES: ${CSIP_MAX_SITEMAP_BYTES:-10485760}
+      CSIP_MAX_ROBOTS_TXT_BYTES: ${CSIP_MAX_ROBOTS_TXT_BYTES:-524288}
+      CSIP_MAX_SITEMAP_INDEX_CHILDREN: ${CSIP_MAX_SITEMAP_INDEX_CHILDREN:-1000}
+      CSIP_MAX_SITEMAP_FETCHES_PER_CRAWL: ${CSIP_MAX_SITEMAP_FETCHES_PER_CRAWL:-1000}
+      CSIP_ONTOLOGY_MAX_DEPTH: ${CSIP_ONTOLOGY_MAX_DEPTH:-5}
+      CSIP_ONTOLOGY_MAX_NODES: ${CSIP_ONTOLOGY_MAX_NODES:-500}
+      CSIP_ONTOLOGY_MAX_CHILDREN_PER_NODE: ${CSIP_ONTOLOGY_MAX_CHILDREN_PER_NODE:-50}
+      CSIP_SEO_SERP_INTENT_LIMIT: ${CSIP_SEO_SERP_INTENT_LIMIT:-20}
+      CSIP_TASK_RUN_STALE_AFTER_MINUTES: ${CSIP_TASK_RUN_STALE_AFTER_MINUTES:-60}
+      CSIP_TASK_RUN_HEARTBEAT_SECONDS: ${CSIP_TASK_RUN_HEARTBEAT_SECONDS:-30}
+      CSIP_CELERY_VISIBILITY_TIMEOUT_SECONDS: ${CSIP_CELERY_VISIBILITY_TIMEOUT_SECONDS:-21600}
+      CSIP_RATE_LIMIT_ENABLED: ${CSIP_RATE_LIMIT_ENABLED:-true}
+      CSIP_RATE_LIMIT_KEY_PREFIX: ${CSIP_RATE_LIMIT_KEY_PREFIX:-csip}
+    volumes:
+      - document_source_data:/app/data/document_sources
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "2.00"
+          memory: 2G
+    networks:
+      - app
+      - data
+
+  backup:
+    image: postgres:15-alpine@sha256:df7bca0066e6f60cc3dd32faa70caddec20e2c22b58932f79498e5704b23854a
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${CSIP_DB_PASSWORD:?CSIP_DB_PASSWORD must be set}
+      CSIP_DB_HOST: postgres
+      CSIP_BACKUP_RETAIN_DAYS: ${CSIP_BACKUP_RETAIN_DAYS:-7}
+      CSIP_BACKUP_S3_BUCKET: ${CSIP_BACKUP_S3_BUCKET:-}
+      CSIP_BACKUP_S3_ENDPOINT: ${CSIP_BACKUP_S3_ENDPOINT:-}
+      CSIP_DATABASE_RECOVERY_STRATEGY: ${CSIP_DATABASE_RECOVERY_STRATEGY:?Declare database recovery strategy}
+      CSIP_BACKUP_ENCRYPTION_AT_REST: ${CSIP_BACKUP_ENCRYPTION_AT_REST:?Declare backup encryption at rest}
+      CSIP_DOCUMENT_STORAGE_BACKEND: ${CSIP_DOCUMENT_STORAGE_BACKEND:-postgres}
+      CSIP_DOCUMENT_STORAGE_PATH: ${CSIP_DOCUMENT_STORAGE_PATH:-/app/data/document_sources}
+      CSIP_DOCUMENT_STORAGE_FILESYSTEM_DURABILITY: ${CSIP_DOCUMENT_STORAGE_FILESYSTEM_DURABILITY:-}
+      CSIP_DOCUMENT_STORAGE_RECOVERY_STRATEGY: ${CSIP_DOCUMENT_STORAGE_RECOVERY_STRATEGY:-}
+    volumes:
+      - ./scripts/backup-postgres.sh:/usr/local/bin/backup.sh:ro
+      - ./scripts/restore-validate-postgres.sh:/usr/local/bin/restore-validate.sh:ro
+      - backup_data:/backups
+      - document_source_data:/app/data/document_sources:ro
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do sh /usr/local/bin/backup.sh; sleep ${CSIP_BACKUP_INTERVAL_SECONDS:-86400}; done'"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+    networks:
+      - data
+      - ops
+
+  restore-validate:
+    image: pgvector/pgvector:pg15@sha256:bd12d6788a617f4147d5a2ae0b56d07921398adabfe5a033bd3f50c245df55a1
+    profiles: ["ops"]
+    environment:
+      PGPASSWORD: ${CSIP_DB_PASSWORD:?CSIP_DB_PASSWORD must be set}
+      CSIP_DB_HOST: postgres
+      CSIP_DB_PORT: 5432
+      CSIP_DB_USER: csip
+      CSIP_DB_NAME: csip
+      CSIP_BACKUP_DIR: /backups
+      CSIP_RESTORE_VALIDATE_DB: ${CSIP_RESTORE_VALIDATE_DB:-csip_restore_validate}
+      CSIP_RESTORE_KEEP_DB: ${CSIP_RESTORE_KEEP_DB:-0}
+      CSIP_RESTORE_REQUIRE_CHECKSUM: ${CSIP_RESTORE_REQUIRE_CHECKSUM:-1}
+      CSIP_RESTORE_BACKUP_FILE: ${CSIP_RESTORE_BACKUP_FILE:-}
+      CSIP_RESTORE_DOCUMENT_BACKUP_FILE: ${CSIP_RESTORE_DOCUMENT_BACKUP_FILE:-}
+      CSIP_RESTORE_REQUIRE_DOCUMENT_BACKUP: ${CSIP_RESTORE_REQUIRE_DOCUMENT_BACKUP:-0}
+      CSIP_DATABASE_RECOVERY_STRATEGY: ${CSIP_DATABASE_RECOVERY_STRATEGY:?Declare database recovery strategy}
+      CSIP_DOCUMENT_STORAGE_RECOVERY_STRATEGY: ${CSIP_DOCUMENT_STORAGE_RECOVERY_STRATEGY:-}
+    volumes:
+      - ./scripts/restore-validate-postgres.sh:/usr/local/bin/restore-validate.sh:ro
+      - backup_data:/backups
+    entrypoint: "/bin/sh -c 'sh /usr/local/bin/restore-validate.sh'"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+    networks:
+      - data
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY must be set}
+        CSIP_SERVER_API_ORIGIN: ${CSIP_SERVER_API_ORIGIN:-http://backend:8000}
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY must be set}
+      CSIP_SERVER_API_ORIGIN: ${CSIP_SERVER_API_ORIGIN:-http://backend:8000}
+      NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 1G
+    networks:
+      - app
+
+  nginx:
+    image: nginx:alpine@sha256:8b1e78743a03dbb2c95171cc58639fef29abc8816598e27fb910ed2e621e589a
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - certbot_data:/etc/letsencrypt:ro
+      - certbot_webroot:/var/www/certbot:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+    networks:
+      - edge
+      - app
+
+  certbot:
+    image: certbot/certbot:latest@sha256:0107d084c225631fc64a8313e19adb07275f7296fde338f7dfa93986c80b2e3e
+    restart: unless-stopped
+    volumes:
+      - certbot_data:/etc/letsencrypt
+      - certbot_webroot:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+    networks:
+      - ops
+
+volumes:
+  postgres_data:
+  redis_data:
+  backup_data:
+  document_source_data:
+  certbot_data:
+  certbot_webroot:
+
+networks:
+  edge:
+  app:
+  data:
+    internal: true
+  ops:

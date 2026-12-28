@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend Tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg15@sha256:bd12d6788a617f4147d5a2ae0b56d07921398adabfe5a033bd3f50c245df55a1
+        env:
+          POSTGRES_DB: csip_test
+          POSTGRES_USER: csip
+          POSTGRES_PASSWORD: test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+            backend/requirements-cpu.txt
+            backend/constraints-linux.txt
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Install dependencies
+        run: |
+          pip install -c constraints-linux.txt -r requirements-dev.txt -r requirements-cpu.txt
+          pip check
+          pip install ruff==0.17.8
+
+      - name: Audit the pinned Linux runtime
+        run: |
+          pipx run pip-audit --disable-pip --no-deps -r constraints-linux.txt
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Run clean migration verifier
+        env:
+          CSIP_EMBEDDING_MODEL: hash
+          CSIP_EMBEDDING_DIMENSION: "1024"
+          CSIP_ALLOW_ANONYMOUS_AUTH: "true"
+          CSIP_DEBUG: "true"
+        run: ../scripts/verify-clean-migration.py --python "$(command -v python)"
+
+      - name: Run tests
+        env:
+          CSIP_DATABASE_URL: postgresql+asyncpg://csip:test_password@localhost:5432/csip_test
+          CSIP_REDIS_URL: redis://localhost:6379/0
+          CSIP_RATE_LIMIT_STORAGE_URL: redis://localhost:6379/1
+          CSIP_EMBEDDING_MODEL: hash
+          CSIP_ALLOW_ANONYMOUS_AUTH: "true"
+          CSIP_DEBUG: "true"
+        run: python -m pytest tests/ -v --timeout=60
+
+      - name: Run checksum restore drill
+        env:
+          CSIP_DATABASE_URL: postgresql+asyncpg://csip:test_password@localhost:5432/csip_test
+          CSIP_DB_HOST: localhost
+          CSIP_DB_PORT: "5432"
+          CSIP_DB_USER: csip
+          CSIP_DB_NAME: csip_test
+          PGPASSWORD: test_password
+          CSIP_BACKUP_DIR: /tmp/csip-backups
+          CSIP_RESTORE_VALIDATE_DB: csip_restore_validate_ci
+          CSIP_RESTORE_REQUIRE_CHECKSUM: "1"
+          CSIP_DOCUMENT_STORAGE_BACKEND: postgres
+          CSIP_EMBEDDING_MODEL: hash
+          CSIP_ALLOW_ANONYMOUS_AUTH: "true"
+          CSIP_DEBUG: "true"
+        run: |
+          python -m alembic upgrade head
+          mkdir -p "${CSIP_BACKUP_DIR}"
+          ../scripts/backup-postgres.sh
+          ../scripts/restore-validate-postgres.sh
+
+      - name: Build backend Docker image
+        run: docker build --tag csip-backend-ci . --build-arg CSIP_CPU_ONLY=true
+
+  frontend:
+    name: Frontend Tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run tests
+        run: npm test
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser E2E tests
+        run: npm run test:e2e -- --project=chromium
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: ""
+
+      - name: Build frontend Docker image
+        run: |
+          docker build \
+            --tag csip-frontend-ci \
+            --build-arg NEXT_PUBLIC_API_URL="" \
+            --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="" \
+            --build-arg CSIP_SERVER_API_ORIGIN=http://backend:8000 \
+            .

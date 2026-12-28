@@ -1,0 +1,106 @@
+/* Project management uses the available workspace width after the sidebar. */
+.project-back, .project-workspace nav a {
+  display:inline-flex; align-items:center; gap:6px; color:var(--ci-accent); font-size:13px; font-weight:500;
+}
+.project-back { margin-bottom:10px }
+.project-back:hover, .project-workspace nav a:hover, .project-link:hover { text-decoration:underline; text-underline-offset:4px }
+.project-step {
+  display:grid; grid-template-columns:28px minmax(0,1fr) auto; align-items:center; gap:12px;
+  padding:15px 20px;
+}
+.project-workflow > .project-step ~ .project-step, .project-domain + .project-domain, .project-row + .project-row {
+  border-top:1px solid var(--ci-line);
+}
+.project-step-index {
+  display:grid; place-items:center; width:28px; height:28px;
+  border-radius:50%; font-size:13px; font-weight:500; color:var(--ci-accent); background:var(--ci-tint);
+}
+.project-step[data-status=locked] .project-step-index { color:var(--ci-muted); background:var(--ci-subtle) }
+.project-step[data-status=locked] h3 { color:var(--ci-muted) }
+.project-step p, .project-meta { color:var(--ci-muted); font-size:13px; margin-top:2px }
+.project-domain { padding:0 20px 18px 60px }
+.project-domain + .project-domain { padding-top:16px }
+.project-settings, .project-create, .competitor-form {
+  display:grid; gap:12px; align-items:end;
+}
+.project-settings { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.project-create { grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto }
+.competitor-form { grid-template-columns:repeat(3,minmax(0,1fr)) auto }
+.project-settings > button { justify-self:start }
+.project-settings > div:not(.flex) { align-self:center }
+.project-workspace > .ci-panel + .ci-panel { margin-top:20px; scroll-margin-top:16px }
+.project-row { padding:18px 20px }
+.project-entry, .project-link, .project-meta, .project-actions { display:flex; align-items:center }
+.project-entry, .project-link { gap:14px; min-width:0 }
+.project-meta { gap:6px }
+.project-actions { gap:8px; flex:none }
+.project-link { font-size:16px; font-weight:600; color:var(--ci-accent); overflow-wrap:anywhere; width:fit-content }
+.project-entry > div:first-child { flex:1 1 auto; min-width:0 }
+.project-domain-form { display:flex; align-items:end; flex-wrap:wrap; gap:10px; padding-top:14px }
+.project-domain-form > label { flex:1 1 270px; min-width:0 }
+.project-icon-button {
+  display:inline-grid; place-items:center; width:38px; height:38px; border-radius:8px; color:var(--ci-muted);
+}
+.project-icon-button:hover { background:var(--ci-subtle); color:var(--ci-danger) }
+.project-section { padding:20px }
+.project-section > header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px }
+.project-section > header h2 { display:flex; align-items:center; flex-wrap:wrap; gap:12px }
+.project-members { display:grid; gap:10px; align-items:center; grid-template-columns:repeat(3,minmax(0,1fr)) 9rem auto }
+.project-documents { position:relative }
+.project-documents table { table-layout:fixed }
+.project-documents th { background:var(--ci-subtle); padding:10px 6px }
+.project-documents td { padding:14px 6px; vertical-align:top; overflow-wrap:anywhere; white-space:normal }
+.project-documents tr { border-color:var(--ci-line) }
+.project-documents th:first-child { width:27% }
+.project-documents th:nth-child(2) { width:21% }
+.project-documents th:nth-child(3) { width:23% }
+.project-documents th:nth-child(4) { width:13% }
+.project-documents [class*="text-[10px]"] { font-size:12px }
+.project-documents td[data-label=Source] select { width:100%; min-height:32px }
+.project-documents td[data-label=Source] input[type=date] { min-width:0; flex:1; min-height:32px }
+.project-documents td[data-label=Actions] button { width:32px; height:32px }
+@container workspace (max-width:1080px) {
+  .project-documents thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .project-documents :is(table,tbody) { display:block }
+  .project-documents tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:16px 0 }
+  .project-documents td { padding:0; min-width:0 }
+  .project-documents td[data-label=Document], .project-documents td[colspan] { grid-column:1/-1 }
+  .project-documents td[data-label=Indexed] { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+  .project-documents td[data-label=Indexed]::before { content:"Indexed" }
+}
+@container workspace (max-width:460px) {
+  .project-documents tr { grid-template-columns:minmax(0,1fr) }
+  .project-documents td[data-label=Actions] { text-align:left }
+}
+@container workspace (max-width:950px) {
+  .project-members, .project-settings, .project-create, .competitor-form { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@container workspace (max-width:640px) {
+  .project-step { grid-template-columns:28px minmax(0,1fr); align-items:start; gap:8px; padding:14px }
+  .project-step > :is(a,button) { grid-column:2; justify-self:start }
+  .project-domain { padding:0 14px 14px }
+  .project-members, .project-settings, .project-create, .competitor-form { grid-template-columns:minmax(0,1fr) }
+  .project-entry { flex-direction:column; align-items:stretch }
+  .project-actions { justify-content:space-between }
+  .project-row, .project-section { padding:14px }
+}
+
+.competitor-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:28px }
+.competitor-tools button { display:grid; place-items:center; width:36px; height:36px }
+.competitor-tools svg { width:16px; height:16px }
+.competitor-comparison :is(button,td,th) { font-variant-numeric:tabular-nums }
+.competitor-comparison button { min-width:32px; min-height:32px }
+.competitor-comparison th { font-weight:500; overflow-wrap:anywhere }
+.competitor-comparison tr { border-color:var(--ci-line) }
+@container workspace (max-width:760px) {
+  .competitor-row { grid-template-columns:minmax(0,1fr) auto; gap:12px }
+  .competitor-row > div:first-child { grid-column:1/-1 }
+}
+@container workspace (max-width:560px) {
+  .competitor-comparison :is(table,tbody) { display:block }
+  .competitor-comparison tr { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:center }
+  .competitor-comparison :is(td,th) { padding:8px; text-align:left }
+  .competitor-comparison :is(td,th):first-child { grid-column:1/-1; font-weight:500 }
+  .competitor-comparison th:first-child { display:none }
+  .competitor-comparison td > div { justify-content:flex-start }
+}

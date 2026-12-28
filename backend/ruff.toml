@@ -1,0 +1,13 @@
+target-version = "py311"
+
+[lint.flake8-bugbear]
+# FastAPI evaluates dependency markers when routes are registered.
+extend-immutable-calls = [
+    "fastapi.Depends", "fastapi.File", "fastapi.Query", "fastapi.Form",
+    "fastapi.Header", "fastapi.Body", "fastapi.Path",
+    "api.deps.require_role", "billing.deps.require_quota",
+]
+
+[lint.per-file-ignores]
+# Do not rewrite import order or typing syntax in historical Alembic revisions.
+"alembic/versions/*.py" = ["I001", "UP007", "UP035"]

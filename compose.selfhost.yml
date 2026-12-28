@@ -1,0 +1,83 @@
+name: ${CSIP_PRIVATE_PROJECT:-csip-private}
+x-api: &api
+  image: ${CSIP_PRIVATE_PROJECT:-csip-private}-api:local
+  pull_policy: never
+  env_file: .csip/server.env
+  volumes: [model_cache:/home/appuser/.cache/huggingface]
+  restart: unless-stopped
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+services:
+  postgres:
+    image: pgvector/pgvector:pg15@sha256:bd12d6788a617f4147d5a2ae0b56d07921398adabfe5a033bd3f50c245df55a1
+    environment:
+      POSTGRES_DB: csip
+      POSTGRES_USER: csip
+      POSTGRES_PASSWORD: ${CSIP_PRIVATE_DB:?Run python start.py}
+    volumes:
+      - data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "csip"]
+      interval: 5s
+      retries: 20
+  redis:
+    image: redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [queue:/data]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+  backend:
+    <<: *api
+    build:
+      context: ./backend
+      args:
+        CSIP_CPU_ONLY: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 25s
+  worker:
+    <<: *api
+    environment:
+      CSIP_WORKER_ONLY: "true"
+      CSIP_CONNECTOR_KEY: ""
+      CSIP_SETUP_DIGEST: ""
+      CSIP_GOOGLE_CLIENT_ID: ""
+      CSIP_GOOGLE_CLIENT_SECRET: ""
+      CSIP_GOOGLE_REDIRECT_URI: ""
+      CSIP_WORDPRESS_ORIGINS: ""
+    depends_on:
+      backend: {condition: service_healthy}
+    command: ["celery", "-A", "tasks.celery_app", "worker", "--concurrency=2", "--loglevel=warning", "-Q", "default,crawl,seo,analysis"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A tasks.celery_app inspect ping --destination celery@$$HOSTNAME --timeout 5"]
+      interval: 60s
+      timeout: 25s
+      start_period: 30s
+      retries: 4
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_CSIP_AUTH: local
+        CSIP_SERVER_API_ORIGIN: http://backend:8000
+    depends_on:
+      backend: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${CSIP_PRIVATE_PORT:-3000}:3000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/account').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      retries: 18
+volumes:
+  data:
+  queue:
+  model_cache:

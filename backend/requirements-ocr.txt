@@ -1,0 +1,4 @@
+# Opt-in scanned PDF processing. Review the OCR dependency audit before enabling.
+pypdfium2>=4.30
+pytesseract>=0.3.13
+Pillow>=13.0.0

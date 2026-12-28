@@ -1,0 +1,133 @@
+.workspace-settings {
+  color: var(--ci-text);
+  max-width: 62rem;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(16px, 3vw, 32px);
+  margin: 14px 0 24px;
+  border-bottom: 1px solid var(--ci-line);
+}
+.settings-tabs a {
+  margin-bottom: -1px;
+  padding: 12px 0;
+  color: var(--ci-muted);
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+}
+.settings-tabs a:hover, .settings-tabs a[aria-current] {
+  color: var(--ci-accent);
+  border-color: currentColor;
+}
+.settings-form, .settings-task > summary {
+  padding: clamp(16px, 3vw, 24px);
+}
+.settings-heading, .team-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.settings-note, .settings-license {
+  color: var(--ci-muted);
+  font-size: 13px;
+  line-height: 1.65;
+  margin-top: 4px;
+}
+.settings-active {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ci-accent);
+}
+.settings-license { margin-top: 24px; max-width: 72ch; }
+.settings-form > [role="alert"], .settings-form p[role="alert"] { color: var(--ci-danger); }
+.settings-options {
+  margin-top: 20px;
+  min-width: 0;
+  border-bottom: 1px solid var(--ci-line);
+}
+.settings-options label {
+  display: flex;
+  gap: 14px;
+  padding: 16px 0;
+  border-top: 1px solid var(--ci-line);
+  cursor: pointer;
+}
+.settings-options input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  accent-color: var(--ci-accent);
+}
+.settings-options label:has(:disabled) { cursor: not-allowed; color: var(--ci-muted); }
+.settings-options label:hover:has(:enabled), .settings-options label:has(:checked) { color: var(--ci-accent); }
+.team-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px;
+  margin: 20px 0 12px;
+}
+.team-invite label { flex: 1 1 150px; min-width: 0; font-weight: 500; }
+.team-invite label:first-child { flex: 2 1 220px; }
+.team-invite .ci-control { display: block; width: 100%; margin-top: 6px; font-weight: 400; }
+.team-member { padding: 14px 0; border-top: 1px solid var(--ci-line); }
+.team-member:last-child { padding-bottom: 0; }
+.team-invitation { background: var(--ci-tint); padding: 16px; border-radius: 8px; }
+.settings-check, .settings-detail { border-color: var(--ci-line); }
+.settings-detail { margin-top: 16px; border-top-width: 1px; }
+.settings-detail > summary, .settings-task > summary {
+  color: var(--ci-text);
+  cursor: pointer;
+  font-weight: 500;
+}
+.settings-detail > summary { padding-top: 16px; }
+.settings-detail[open] > summary { padding-bottom: 14px; }
+.settings-task > div {
+  padding: 0 clamp(16px, 3vw, 24px) 20px;
+  border: none;
+}
+.settings-task > div > div:first-child { flex-wrap: wrap; }
+.settings-task .record-list { overflow: auto; max-height: 32rem; }
+.settings-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 18px;
+}
+.settings-stats dd { font-weight: 600; font-size: 22px; font-variant-numeric: tabular-nums; }
+.settings-audit > li { border-top: 1px solid var(--ci-line); padding: 14px 0; }
+.settings-audit > li:last-child { padding-bottom: 0; }
+.settings-audit summary { cursor: pointer; color: var(--ci-muted); font-size: 12px; }
+@media (max-width: 640px) {
+  .settings-tabs { margin: 10px 0 18px; font-size: 13px; }
+  .settings-tabs a { padding: 10px 0; }
+  .team-invite label { flex-basis: 100%; }
+}
+
+/* Group editable values with their labels when seven columns cannot fit. */
+.settings-task .billing-grid { position: relative; display: block; }
+.settings-task .billing-grid > thead {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.settings-task .billing-grid > tbody { display: block; }
+.settings-task .billing-grid > tbody > tr {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 16px; padding: 18px 0; border-top: 1px solid var(--ci-line); border-bottom: 0;
+}
+.settings-task .billing-grid > tbody > tr > td { min-width: 0; padding: 0; }
+.settings-task .billing-grid > tbody > tr > td[colspan] { grid-column: 1 / -1; }
+.settings-task .billing-grid td[data-label]::before {
+  content: attr(data-label); display: block; color: var(--ci-muted); font-weight: 500;
+  font-size: 12px; margin-bottom: 6px;
+}
+.settings-task .billing-grid td[data-label] :is(input, select) { width: 100%; }
+.settings-task .billing-grid td[data-label=Project] { grid-column: span 2; }
+@container workspace (max-width: 560px) {
+  .settings-task .billing-grid > tbody > tr { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .settings-task .billing-grid td[data-label=Project] { grid-column: auto; }
+}

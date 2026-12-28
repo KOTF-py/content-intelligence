@@ -1,0 +1,11 @@
+Content review for The Brew Guide
+Search query: cold brew coffee ratio
+Page: https://brewguide.example/cold-brew
+Search Console · 2026-11-27 to 2026-12-24
+156 clicks / 12480 impressions. CTR 1.25%. Average position 7.4.
+Matching brief: Cold brew ratios by batch size
+
+Check whether the ranking page answers the query. Refresh it if the intent matches.
+Commission a new page only if the existing pages serve a different intent.
+Owner and review date: 
+Follow-up: compare clicks and qualified actions across equivalent periods.
